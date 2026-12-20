@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Edison Puzzle Solver — Gear &amp; Number Puzzle</title>
+<meta name="description" content="Rotate the gears, lock the ones you trust, and hit the target sum exactly. Includes a step-by-step solver.">
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg-soft: #111830;
+    --panel: #161f3d;
+    --panel-2: #1c2749;
+    --line: #2b3862;
+    --text: #eef1fb;
+    --muted: #a7b0cf;
+    --accent: #f5b942;
+    --accent-dark: #8a5d10;
+    --good: #3ddc97;
+    --bad: #ff7a7a;
+    --radius: 16px;
+    --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(245, 185, 66, 0.14), transparent 60%),
+      radial-gradient(800px 500px at 90% 0%, rgba(80, 120, 255, 0.16), transparent 60%),
+      linear-gradient(180deg, var(--bg-soft), var(--bg) 55%);
+  }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 28px 18px 40px;
+  }
+
+  header.hero { text-align: center; margin-bottom: 22px; }
+
+  .eyebrow {
+    letter-spacing: 0.22em;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin: 0 0 8px;
+  }
+
+  h1 {
+    margin: 0 0 10px;
+    font-size: clamp(1.9rem, 5vw, 3rem);
+    line-height: 1.08;
+  }
+
+  .lede {
+    margin: 0 auto;
+    max-width: 640px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+
+  .card {
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: end;
+    justify-content: center;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+
+  select, button {
+    font: inherit;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #0e1530;
+    color: var(--text);
+    padding: 10px 14px;
+  }
+
+  button { cursor: pointer; font-weight: 600; transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease; }
+  button:hover:not(:disabled) { background: #18224a; border-color: #3d4e86; }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  button.primary {
+    background: linear-gradient(180deg, #ffc95e, var(--accent));
+    color: #231603;
+    border-color: var(--accent-dark);
+  }
+  button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #ffd47e, #f7c355); }
+
+  button.danger { border-color: #6e2b2b; color: #ffb3b3; }
+
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .stat { padding: 14px 16px; text-align: center; }
+  .stat .label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  .stat .value { font-size: 1.9rem; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stat.target .value { color: var(--accent); }
+  .stat .value.good { color: var(--good); }
+  .stat .value.over { color: var(--bad); }
+  .stat .value.under { color: #8fc1ff; }
+
+  .win-banner {
+    display: none;
+    text-align: center;
+    padding: 16px;
+    margin-bottom: 16px;
+    border-radius: var(--radius);
+    border: 1px solid rgba(61, 220, 151, 0.55);
+    background: linear-gradient(180deg, rgba(61, 220, 151, 0.18), rgba(61, 220, 151, 0.07));
+    box-shadow: var(--shadow);
+  }
+  .win-banner.show { display: block; animation: pop 0.35s ease; }
+  .win-banner strong { font-size: 1.25rem; color: var(--good); }
+  .win-banner p { margin: 4px 0 0; color: var(--muted); }
+
+  @keyframes pop {
+    from { transform: scale(0.97); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .gear-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+
+  .gear-card {
+    padding: 14px 12px 16px;
+    text-align: center;
+    position: relative;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .gear-card.locked { border-style: dashed; border-color: #54679f; }
+  .gear-card.solving {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(245, 185, 66, 0.45), var(--shadow);
+  }
+  .gear-card.hint {
+    border-color: var(--good);
+    box-shadow: 0 0 0 2px rgba(61, 220, 151, 0.5), var(--shadow);
+  }
+
+  .gear-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    min-height: 24px;
+  }
+  .gear-head h2 { font-size: 0.95rem; margin: 0; letter-spacing: 0.04em; }
+  .lock-badge {
+    display: none;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #0b1020;
+    background: #9db4e8;
+    border-radius: 999px;
+    padding: 2px 8px;
+  }
+  .gear-card.locked .lock-badge { display: inline-block; }
+
+  .dial-wrap {
+    border-radius: 50%;
+    max-width: 196px;
+    margin: 0 auto;
+  }
+  .dial-wrap svg { display: block; width: 100%; height: auto; }
+
+  .rotor {
+    transform-box: view-box;
+    transform-origin: center;
+    transition: transform 0.45s cubic-bezier(0.34, 1.3, 0.5, 1);
+  }
+  .teeth rect { fill: var(--gear-color); opacity: 0.85; }
+  .dial-face { fill: #101836; stroke: var(--gear-color); stroke-width: 2.5; }
+  .dial-ring { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 1.5; }
+  .num circle { fill: #1b2650; stroke: rgba(255, 255, 255, 0.14); }
+  .num text { fill: var(--muted); font-size: 15px; font-weight: 700; }
+  .num.selected circle { fill: var(--gear-color); stroke: #ffffff; stroke-width: 1.5; }
+  .num.selected text { fill: #141021; }
+  .hub { fill: #0c1330; stroke: var(--gear-color); stroke-width: 2.5; }
+  .center-value { fill: #ffffff; font-size: 30px; font-weight: 800; }
+  .pointer { fill: var(--accent); stroke: #7a5208; stroke-width: 1; }
+
+  .gear-controls {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .gear-controls button { padding: 8px 13px; }
+  .gear-controls .step-btn { font-size: 1.1rem; line-height: 1; min-width: 46px; }
+  .gear-controls .lock-btn[aria-pressed="true"] { background: #2a3a73; border-color: #5b74bd; }
+
+  .equation-card { padding: 16px; text-align: center; margin-bottom: 16px; }
+  .equation {
+    font-size: clamp(1.05rem, 3.4vw, 1.5rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    word-break: break-word;
+  }
+  .equation .eq-target { color: var(--accent); }
+  .status { margin: 8px 0 0; color: var(--muted); min-height: 1.4em; line-height: 1.5; }
+
+  .solver-panel { padding: 16px 18px; margin-bottom: 16px; display: none; }
+  .solver-panel.show { display: block; }
+  .solver-panel h2 { margin: 0 0 6px; font-size: 1.05rem; }
+  .solver-panel p { margin: 4px 0; color: var(--muted); line-height: 1.55; }
+  .solver-panel .summary { color: var(--text); font-weight: 600; }
+  .solver-panel.unsolvable { border-color: rgba(255, 122, 122, 0.6); }
+  .solver-panel.unsolvable h2 { color: var(--bad); }
+  .solver-panel.solved h2 { color: var(--good); }
+
+  .how {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .how .card { padding: 16px 18px; }
+  .how h2 { margin: 0 0 8px; font-size: 1rem; }
+  .how p, .how li { color: var(--muted); line-height: 1.55; font-size: 0.94rem; }
+  .how ul { margin: 0; padding-left: 18px; }
+  kbd {
+    background: #0e1530;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    padding: 0 5px;
+    font-family: inherit;
+    font-size: 0.85em;
+    color: var(--text);
+  }
+
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin-top: 26px;
+    line-height: 1.6;
+  }
+  footer strong { color: var(--text); }
+
+  @media (max-width: 640px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .toolbar { justify-content: stretch; }
+    .toolbar .field, .toolbar button { flex: 1 1 42%; }
+    .toolbar select { width: 100%; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rotor { transition: none; }
+    .win-banner.show { animation: none; }
+    button { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <p class="eyebrow">Gear &amp; Number Puzzle</p>
+    <h1>Edison Puzzle Solver</h1>
+    <p class="lede">
+      Every gear carries a ring of numbers. The number under the brass pointer is the one that counts.
+      Rotate the gears until they add up to the target exactly — or let the solver search for a
+      combination and walk you through it, one click at a time.
+    </p>
+  </header>
+
+  <main>
+    <section class="card toolbar" aria-label="Puzzle controls">
+      <div class="field">
+        <label for="difficulty">Difficulty</label>
+        <select id="difficulty">
+          <option value="easy">Easy — 4 gears</option>
+          <option value="medium" selected>Medium — 5 gears</option>
+          <option value="hard">Hard — 6 gears</option>
+        </select>
+      </div>
+      <button type="button" id="newPuzzleBtn">New puzzle</button>
+      <button type="button" id="shuffleBtn">Shuffle positions</button>
+      <button type="button" id="resetBtn">Reset</button>
+      <button type="button" id="hintBtn">Hint</button>
+      <button type="button" id="solveBtn" class="primary">Solve it for me</button>
+      <button type="button" id="stopBtn" class="danger" hidden>Stop solver</button>
+    </section>
+
+    <section class="stats" aria-label="Score">
+      <div class="card stat target">
+        <div class="label">Target</div>
+        <div class="value" id="statTarget">–</div>
+      </div>
+      <div class="card stat">
+        <div class="label">Current total</div>
+        <div class="value" id="statCurrent">–</div>
+      </div>
+      <div class="card stat">
+        <div class="label">Difference</div>
+        <div class="value" id="statDiff">–</div>
+      </div>
+      <div class="card stat">
+        <div class="label">Your moves</div>
+        <div class="value" id="statMoves">0</div>
+      </div>
+    </section>
+
+    <div class="win-banner" id="winBanner" role="status">
+      <strong>Target hit exactly.</strong>
+      <p id="winDetail">Nicely done.</p>
+    </div>
+
+    <section class="gear-grid" id="gearGrid" aria-label="Gears"></section>
+
+    <section class="card equation-card">
+      <div class="equation" id="equation">–</div>
+      <p class="status" id="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card solver-panel" id="solverPanel" aria-label="Solver result">
+      <h2 id="solverTitle">Solver result</h2>
+      <p class="summary" id="solverSummary"></p>
+      <p id="solverDetail"></p>
+    </section>
+
+    <section class="how" aria-label="How to play">
+      <div class="card">
+        <h2>How to play</h2>
+        <p>Use the <strong>−</strong> and <strong>+</strong> buttons under each gear to rotate it one
+        number at a time. The values under the pointers are added together. Match the target
+        exactly to win — every puzzle is generated from a real solution, so one always exists.</p>
+      </div>
+      <div class="card">
+        <h2>Locking gears</h2>
+        <p>Lock a gear when you are sure about its number. Locked gears cannot rotate, and the
+        solver has to work around them. Lock the wrong number and the puzzle may become
+        unsolvable — the solver will tell you if that happens.</p>
+      </div>
+      <div class="card">
+        <h2>Keyboard</h2>
+        <ul>
+          <li><kbd>Tab</kbd> to reach a gear, then <kbd>←</kbd> / <kbd>→</kbd> to rotate it</li>
+          <li><kbd>+</kbd> and <kbd>−</kbd> work too</li>
+          <li><kbd>L</kbd> locks or unlocks the focused gear</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Built by <strong>Shimran Alam</strong>.<br>
+    A single self-contained page — no accounts, no downloads, nothing to install.
+  </footer>
+</div>
+
+<script>
+'use strict';
+
+/* ---- Solver core: pure functions, no page access ---- */
+
+var DIFFICULTIES = {
+  easy:   { label: 'Easy',   gearCount: 4, slots: 6, minValue: 2, maxValue: 30 },
+  medium: { label: 'Medium', gearCount: 5, slots: 7, minValue: 3, maxValue: 55 },
+  hard:   { label: 'Hard',   gearCount: 6, slots: 8, minValue: 4, maxValue: 90 }
+};
+
+function totalFor(gears, positions) {
+  var sum = 0;
+  for (var i = 0; i < gears.length; i++) sum += gears[i][positions[i]];
+  return sum;
+}
+
+/* Shortest signed rotation from one slot to another, in clicks.
+   Positive means rotating with the + button. */
+function signedDelta(from, to, slots) {
+  var d = (to - from) % slots;
+  if (d > slots / 2) d -= slots;
+  if (d < -slots / 2) d += slots;
+  return d;
+}
+
+function shuffleInPlace(arr, rng) {
+  for (var i = arr.length - 1; i > 0; i--) {
+    var j = Math.floor(rng() * (i + 1));
+    var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+  }
+  return arr;
+}
+
+/* True when rotating a single gear from the start positions could hit
+   the target — those starts make for a dull puzzle, so generation
+   rejects them. */
+function hasOneGearFix(gears, target, start) {
+  var total = totalFor(gears, start);
+  for (var i = 0; i < gears.length; i++) {
+    var needed = target - (total - gears[i][start[i]]);
+    if (gears[i].indexOf(needed) !== -1) return true;
+  }
+  return false;
+}
+
+/* Builds a puzzle around a known solution: pick each gear's numbers,
+   pick a solution position per gear, and let the target be their sum.
+   Candidate puzzles are rejected when the start is already solved,
+   when one gear alone could fix it, or when the solver needs fewer
+   rotations than there are gears — so every puzzle handed to the
+   player actually takes some searching. The best candidate seen is
+   kept as a fallback so generation always terminates quickly. */
+function generatePuzzle(difficultyKey, rng) {
+  rng = rng || Math.random;
+  var cfg = DIFFICULTIES[difficultyKey] || DIFFICULTIES.medium;
+  var best = null;
+  var bestScore = -1;
+
+  for (var attempt = 0; attempt < 60; attempt++) {
+    var gears = [];
+    var g, s;
+    for (g = 0; g < cfg.gearCount; g++) {
+      var pool = [];
+      for (var v = cfg.minValue; v <= cfg.maxValue; v++) pool.push(v);
+      shuffleInPlace(pool, rng);
+      gears.push(pool.slice(0, cfg.slots));
+    }
+
+    var solution = [];
+    for (g = 0; g < cfg.gearCount; g++) solution.push(Math.floor(rng() * cfg.slots));
+    var target = totalFor(gears, solution);
+
+    var start = [];
+    for (g = 0; g < cfg.gearCount; g++) start.push(Math.floor(rng() * cfg.slots));
+    var offCount = 0;
+    for (s = 0; s < cfg.gearCount; s++) if (start[s] !== solution[s]) offCount++;
+    if (offCount < Math.ceil(cfg.gearCount / 2)) continue;
+    if (totalFor(gears, start) === target) continue;
+
+    var unlocked = gears.map(function () { return false; });
+    var solved = solvePuzzle(gears, target, start, unlocked);
+    if (!solved.found) continue;
+
+    var oneGearFix = hasOneGearFix(gears, target, start);
+    var candidate = {
+      difficulty: difficultyKey,
+      slots: cfg.slots,
+      gears: gears,
+      target: target,
+      solutionPositions: solution,
+      startPositions: start
+    };
+    var score = solved.steps + (oneGearFix ? 0 : 100);
+    if (score > bestScore) { best = candidate; bestScore = score; }
+    if (!oneGearFix && solved.steps >= cfg.gearCount) return candidate;
+  }
+
+  if (best) return best;
+
+  /* Practically unreachable, but never hand back nothing: shift every
+     gear one click away from the last candidate's solution. */
+  return {
+    difficulty: difficultyKey,
+    slots: cfg.slots,
+    gears: gears,
+    target: target,
+    solutionPositions: solution,
+    startPositions: solution.map(function (pos) { return (pos + 1) % cfg.slots; })
+  };
+}
+
+/* Backtracking search for positions whose values sum to the target.
+   Locked gears are fixed at their current position. Branches are
+   pruned with the smallest and largest sums the remaining gears can
+   still contribute, and each gear tries the positions closest to its
+   current one first, so the first solution found tends to need few
+   rotations. Returns the positions, the rotation clicks needed to
+   reach them, and how many search nodes were visited. */
+function solvePuzzle(gears, target, positions, locked) {
+  var n = gears.length;
+  var slots = gears[0].length;
+
+  var suffixMin = new Array(n + 1).fill(0);
+  var suffixMax = new Array(n + 1).fill(0);
+  for (var i = n - 1; i >= 0; i--) {
+    var lo, hi;
+    if (locked[i]) {
+      lo = hi = gears[i][positions[i]];
+    } else {
+      lo = Math.min.apply(null, gears[i]);
+      hi = Math.max.apply(null, gears[i]);
+    }
+    suffixMin[i] = suffixMin[i + 1] + lo;
+    suffixMax[i] = suffixMax[i + 1] + hi;
+  }
+
+  var candidates = gears.map(function (gear, idx) {
+    if (locked[idx]) return [positions[idx]];
+    var order = [];
+    for (var s = 0; s < slots; s++) order.push(s);
+    order.sort(function (a, b) {
+      return Math.abs(signedDelta(positions[idx], a, slots)) -
+             Math.abs(signedDelta(positions[idx], b, slots));
+    });
+    return order;
+  });
+
+  var chosen = new Array(n).fill(0);
+  var nodes = 0;
+  var found = false;
+
+  function search(idx, sum) {
+    if (found) return;
+    nodes++;
+    if (sum + suffixMin[idx] > target || sum + suffixMax[idx] < target) return;
+    if (idx === n) {
+      if (sum === target) found = true;
+      return;
+    }
+    for (var c = 0; c < candidates[idx].length; c++) {
+      var pos = candidates[idx][c];
+      chosen[idx] = pos;
+      search(idx + 1, sum + gears[idx][pos]);
+      if (found) return;
+    }
+  }
+
+  search(0, 0);
+
+  if (!found) return { found: false, nodes: nodes };
+
+  var steps = 0;
+  for (var k = 0; k < n; k++) {
+    steps += Math.abs(signedDelta(positions[k], chosen[k], slots));
+  }
+  return { found: true, positions: chosen.slice(), steps: steps, nodes: nodes };
+}
+
+/* ---- End of solver core ---- */
+
+var GEAR_COLORS = ['#f5b942', '#5ec8e6', '#3ddc97', '#e68ac2', '#a78bfa', '#ff9d6b'];
+
+var difficultySelect = document.getElementById('difficulty');
+var gearGrid = document.getElementById('gearGrid');
+var statusEl = document.getElementById('status');
+var equationEl = document.getElementById('equation');
+var statTarget = document.getElementById('statTarget');
+var statCurrent = document.getElementById('statCurrent');
+var statDiff = document.getElementById('statDiff');
+var statMoves = document.getElementById('statMoves');
+var winBanner = document.getElementById('winBanner');
+var winDetail = document.getElementById('winDetail');
+var solverPanel = document.getElementById('solverPanel');
+var solverTitle = document.getElementById('solverTitle');
+var solverSummary = document.getElementById('solverSummary');
+var solverDetail = document.getElementById('solverDetail');
+var newPuzzleBtn = document.getElementById('newPuzzleBtn');
+var shuffleBtn = document.getElementById('shuffleBtn');
+var resetBtn = document.getElementById('resetBtn');
+var hintBtn = document.getElementById('hintBtn');
+var solveBtn = document.getElementById('solveBtn');
+var stopBtn = document.getElementById('stopBtn');
+
+var puzzle = null;
+var positions = [];
+var locked = [];
+var displayAngles = [];
+var moves = 0;
+var solving = false;
+var solveCancelled = false;
+var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function stepDegrees() { return 360 / puzzle.slots; }
+
+function setStatus(message) { statusEl.textContent = message; }
+
+function hideSolverPanel() {
+  solverPanel.className = 'card solver-panel';
+}
+
+function showSolverPanel(kind, title, summary, detail) {
+  solverPanel.className = 'card solver-panel show ' + kind;
+  solverTitle.textContent = title;
+  solverSummary.textContent = summary;
+  solverDetail.textContent = detail;
+}
+
+/* Keep the visual angle equivalent to the gear's position but as close
+   as possible to where the dial currently sits, so resets and shuffles
+   never spin the long way around. */
+function syncDisplayAngle(i) {
+  var base = positions[i] * stepDegrees();
+  var turns = Math.round((displayAngles[i] - base) / 360);
+  displayAngles[i] = base + turns * 360;
+}
+
+function gearSvg(i) {
+  var slots = puzzle.slots;
+  var step = stepDegrees();
+  var teeth = '';
+  for (var t = 0; t < 12; t++) {
+    teeth += '<rect x="94" y="7" width="12" height="21" rx="3" transform="rotate(' +
+      (t * 30) + ' 100 100)"></rect>';
+  }
+  var numbers = '';
+  for (var s = 0; s < slots; s++) {
+    var rad = (-s * step) * Math.PI / 180;
+    var x = 100 + 62 * Math.sin(rad);
+    var y = 100 - 62 * Math.cos(rad);
+    numbers += '<g class="num" data-slot="' + s + '">' +
+      '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="13.5"></circle>' +
+      '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) +
+      '" text-anchor="middle" dominant-baseline="central">' + puzzle.gears[i][s] + '</text></g>';
+  }
+  return '<svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">' +
+    '<g class="rotor"><g class="teeth">' + teeth + '</g>' +
+    '<circle class="dial-face" cx="100" cy="100" r="79"></circle>' +
+    '<circle class="dial-ring" cx="100" cy="100" r="44"></circle>' +
+    numbers + '</g>' +
+    '<circle class="hub" cx="100" cy="100" r="30"></circle>' +
+    '<text class="center-value" x="100" y="102" text-anchor="middle" dominant-baseline="central"></text>' +
+    '<polygon class="pointer" points="100,1 89,19 111,19"></polygon>' +
+    '</svg>';
+}
+
+function buildGears() {
+  gearGrid.innerHTML = '';
+  puzzle.gears.forEach(function (gear, i) {
+    var card = document.createElement('article');
+    card.className = 'card gear-card';
+    card.id = 'gear-card-' + i;
+    card.style.setProperty('--gear-color', GEAR_COLORS[i % GEAR_COLORS.length]);
+    card.innerHTML =
+      '<div class="gear-head"><h2>Gear ' + (i + 1) + '</h2>' +
+      '<span class="lock-badge">Locked</span></div>' +
+      '<div class="dial-wrap" tabindex="0" role="group" data-index="' + i + '">' +
+      gearSvg(i) + '</div>' +
+      '<div class="gear-controls">' +
+      '<button type="button" class="step-btn" data-action="minus" data-index="' + i +
+      '" aria-label="Rotate gear ' + (i + 1) + ' back one number">−</button>' +
+      '<button type="button" class="lock-btn" data-action="lock" data-index="' + i +
+      '" aria-pressed="false">Lock</button>' +
+      '<button type="button" class="step-btn" data-action="plus" data-index="' + i +
+      '" aria-label="Rotate gear ' + (i + 1) + ' forward one number">+</button>' +
+      '</div>';
+    gearGrid.appendChild(card);
+  });
+}
+
+function render() {
+  var total = totalFor(puzzle.gears, positions);
+  var diff = puzzle.target - total;
+
+  statTarget.textContent = puzzle.target;
+  statCurrent.textContent = total;
+  statMoves.textContent = moves;
+  if (diff === 0) {
+    statDiff.textContent = '0 ✓';
+    statDiff.className = 'value good';
+  } else if (diff > 0) {
+    statDiff.textContent = '+' + diff + ' to go';
+    statDiff.className = 'value under';
+  } else {
+    statDiff.textContent = Math.abs(diff) + ' over';
+    statDiff.className = 'value over';
+  }
+
+  var values = positions.map(function (pos, i) { return puzzle.gears[i][pos]; });
+  equationEl.innerHTML = values.join(' + ') + ' = ' + total +
+    ' &nbsp;<span class="eq-target">(target ' + puzzle.target + ')</span>';
+
+  puzzle.gears.forEach(function (gear, i) {
+    var card = document.getElementById('gear-card-' + i);
+    card.classList.toggle('locked', locked[i]);
+    var rotor = card.querySelector('.rotor');
+    rotor.style.transform = 'rotate(' + displayAngles[i] + 'deg)';
+    card.querySelector('.center-value').textContent = gear[positions[i]];
+    card.querySelectorAll('.num').forEach(function (numEl) {
+      numEl.classList.toggle('selected', Number(numEl.dataset.slot) === positions[i]);
+    });
+    var lockBtn = card.querySelector('.lock-btn');
+    lockBtn.textContent = locked[i] ? 'Unlock' : 'Lock';
+    lockBtn.setAttribute('aria-pressed', String(locked[i]));
+    lockBtn.disabled = solving;
+    card.querySelectorAll('.step-btn').forEach(function (btn) {
+      btn.disabled = locked[i] || solving;
+    });
+    card.querySelector('.dial-wrap').setAttribute('aria-label',
+      'Gear ' + (i + 1) + ', current value ' + gear[positions[i]] +
+      (locked[i] ? ', locked' : '') +
+      '. Use the left and right arrow keys to rotate, L to lock or unlock.');
+  });
+
+  var won = diff === 0 && !solving;
+  winBanner.classList.toggle('show', won);
+  if (won) {
+    winDetail.textContent = moves > 0
+      ? 'You reached ' + puzzle.target + ' in ' + moves + (moves === 1 ? ' move.' : ' moves.')
+      : 'The gears add up to ' + puzzle.target + '.';
+  }
+
+  [newPuzzleBtn, shuffleBtn, resetBtn, hintBtn, solveBtn, difficultySelect]
+    .forEach(function (el) { el.disabled = solving; });
+  stopBtn.hidden = !solving;
+}
+
+function rotateGear(i, direction, countAsMove) {
+  positions[i] = (positions[i] + direction + puzzle.slots) % puzzle.slots;
+  displayAngles[i] += direction * stepDegrees();
+  if (countAsMove) moves++;
+  render();
+  if (totalFor(puzzle.gears, positions) === puzzle.target && !solving) {
+    setStatus('That is the target. Puzzle solved in ' + moves +
+      (moves === 1 ? ' move.' : ' moves.'));
+  }
+}
+
+function toggleLock(i) {
+  if (solving) return;
+  locked[i] = !locked[i];
+  render();
+  setStatus(locked[i]
+    ? 'Gear ' + (i + 1) + ' locked on ' + puzzle.gears[i][positions[i]] +
+      '. The solver will have to work around it.'
+    : 'Gear ' + (i + 1) + ' unlocked.');
+}
+
+function newPuzzle() {
+  puzzle = generatePuzzle(difficultySelect.value);
+  positions = puzzle.startPositions.slice();
+  locked = puzzle.gears.map(function () { return false; });
+  displayAngles = positions.map(function (pos) { return pos * stepDegrees(); });
+  moves = 0;
+  hideSolverPanel();
+  buildGears();
+  render();
+  setStatus('New ' + DIFFICULTIES[puzzle.difficulty].label.toLowerCase() +
+    ' puzzle. Rotate the gears so they add up to ' + puzzle.target + '.');
+}
+
+function shufflePositions() {
+  var anyUnlocked = locked.some(function (l) { return !l; });
+  if (!anyUnlocked) {
+    setStatus('Every gear is locked — unlock at least one before shuffling.');
+    return;
+  }
+  for (var attempt = 0; attempt < 80; attempt++) {
+    positions = positions.map(function (pos, i) {
+      return locked[i] ? pos : Math.floor(Math.random() * puzzle.slots);
+    });
+    if (totalFor(puzzle.gears, positions) !== puzzle.target) break;
+  }
+  positions.forEach(function (_, i) { syncDisplayAngle(i); });
+  moves = 0;
+  hideSolverPanel();
+  render();
+  setStatus('Positions shuffled. Target is still ' + puzzle.target + '.');
+}
+
+function resetPuzzle() {
+  positions = puzzle.startPositions.slice();
+  locked = puzzle.gears.map(function () { return false; });
+  positions.forEach(function (_, i) { syncDisplayAngle(i); });
+  moves = 0;
+  hideSolverPanel();
+  render();
+  setStatus('Back to the starting positions, all gears unlocked.');
+}
+
+function giveHint() {
+  var result = solvePuzzle(puzzle.gears, puzzle.target, positions, locked);
+  if (!result.found) {
+    setStatus('No hint available: with the current locks this puzzle has no solution. ' +
+      'Try unlocking a gear.');
+    return;
+  }
+  if (result.steps === 0) {
+    setStatus('You are already on the target — no hint needed.');
+    return;
+  }
+  for (var i = 0; i < puzzle.gears.length; i++) {
+    var delta = signedDelta(positions[i], result.positions[i], puzzle.slots);
+    if (delta !== 0) {
+      var card = document.getElementById('gear-card-' + i);
+      card.classList.add('hint');
+      setTimeout(function () { card.classList.remove('hint'); }, 2200);
+      setStatus('Hint: rotate Gear ' + (i + 1) + ' with the ' +
+        (delta > 0 ? '+' : '−') + ' button, heading for ' +
+        puzzle.gears[i][result.positions[i]] + '.');
+      return;
+    }
+  }
+}
+
+function sleep(ms) {
+  return new Promise(function (resolve) { setTimeout(resolve, ms); });
+}
+
+async function runSolver() {
+  if (solving) return;
+
+  var started = performance.now();
+  var result = solvePuzzle(puzzle.gears, puzzle.target, positions, locked);
+  var elapsed = Math.max(1, Math.round(performance.now() - started));
+  var lockedCount = locked.filter(Boolean).length;
+
+  if (!result.found) {
+    showSolverPanel('unsolvable', 'No solution from here',
+      'No combination of the unlocked gears can reach ' + puzzle.target + '.',
+      'The search checked ' + result.nodes.toLocaleString() + ' combinations in ' +
+      elapsed + ' ms and came up empty' +
+      (lockedCount > 0
+        ? '. ' + lockedCount + (lockedCount === 1 ? ' gear is' : ' gears are') +
+          ' locked — unlock one and solve again.'
+        : '. Try a new puzzle.'));
+    setStatus('The solver found no solution with the current locks.');
+    return;
+  }
+
+  var solutionValues = result.positions.map(function (pos, i) {
+    return puzzle.gears[i][pos];
+  });
+  var equationText = solutionValues.join(' + ') + ' = ' + puzzle.target;
+
+  if (result.steps === 0) {
+    showSolverPanel('solved', 'Already solved',
+      'The gears are already on the target: ' + equationText + '.',
+      'Zero rotations needed. The search confirmed it in ' + elapsed + ' ms.');
+    setStatus('Already on the target — nothing for the solver to do.');
+    render();
+    return;
+  }
+
+  /* Build the click-by-click plan: one entry per rotation. */
+  var plan = [];
+  result.positions.forEach(function (targetPos, i) {
+    var delta = signedDelta(positions[i], targetPos, puzzle.slots);
+    var dir = delta > 0 ? 1 : -1;
+    for (var s = 0; s < Math.abs(delta); s++) plan.push({ gear: i, dir: dir });
+  });
+
+  solving = true;
+  solveCancelled = false;
+  hideSolverPanel();
+  render();
+
+  var delay = reducedMotion ? 60 : (plan.length <= 10 ? 450 : plan.length <= 20 ? 300 : 200);
+  var completed = 0;
+
+  for (var step = 0; step < plan.length; step++) {
+    if (solveCancelled) break;
+    var move = plan[step];
+    var card = document.getElementById('gear-card-' + move.gear);
+    card.classList.add('solving');
+    setStatus('Solver step ' + (step + 1) + ' of ' + plan.length +
+      ': rotating Gear ' + (move.gear + 1) + ' ' + (move.dir > 0 ? 'forward (+)' : 'back (−)') + '.');
+    await sleep(delay);
+    if (solveCancelled) { card.classList.remove('solving'); break; }
+    rotateGear(move.gear, move.dir, false);
+    completed++;
+    card.classList.remove('solving');
+  }
+
+  solving = false;
+  render();
+
+  if (solveCancelled) {
+    showSolverPanel('', 'Solver stopped',
+      'Stopped after ' + completed + ' of ' + plan.length + ' rotations.',
+      'The gears are left where the solver put them — finish by hand, reset, or solve again.');
+    setStatus('Solver stopped. The rest is yours.');
+    return;
+  }
+
+  showSolverPanel('solved', 'Solved by search',
+    equationText + ' — reached in ' + result.steps +
+    (result.steps === 1 ? ' rotation.' : ' rotations.'),
+    'Backtracking search visited ' + result.nodes.toLocaleString() +
+    ' combinations in ' + elapsed + ' ms' +
+    (lockedCount > 0 ? ', respecting ' + lockedCount + ' locked ' +
+      (lockedCount === 1 ? 'gear.' : 'gears.') : '.'));
+  setStatus('Solver finished: ' + equationText + '.');
+}
+
+gearGrid.addEventListener('click', function (event) {
+  var btn = event.target.closest('button[data-action]');
+  if (!btn || btn.disabled) return;
+  var i = Number(btn.dataset.index);
+  if (btn.dataset.action === 'plus') rotateGear(i, 1, true);
+  else if (btn.dataset.action === 'minus') rotateGear(i, -1, true);
+  else if (btn.dataset.action === 'lock') toggleLock(i);
+});
+
+gearGrid.addEventListener('keydown', function (event) {
+  var wrap = event.target.closest('.dial-wrap');
+  if (!wrap) return;
+  var i = Number(wrap.dataset.index);
+  var key = event.key;
+  if (key === 'ArrowRight' || key === 'ArrowUp' || key === '+' || key === '=') {
+    event.preventDefault();
+    if (!locked[i] && !solving) rotateGear(i, 1, true);
+  } else if (key === 'ArrowLeft' || key === 'ArrowDown' || key === '-' || key === '_') {
+    event.preventDefault();
+    if (!locked[i] && !solving) rotateGear(i, -1, true);
+  } else if (key === 'l' || key === 'L') {
+    event.preventDefault();
+    toggleLock(i);
+  }
+});
+
+newPuzzleBtn.addEventListener('click', newPuzzle);
+shuffleBtn.addEventListener('click', shufflePositions);
+resetBtn.addEventListener('click', resetPuzzle);
+hintBtn.addEventListener('click', giveHint);
+solveBtn.addEventListener('click', runSolver);
+stopBtn.addEventListener('click', function () { solveCancelled = true; });
+difficultySelect.addEventListener('change', newPuzzle);
+
+newPuzzle();
+</script>
+</body>
+</html>
