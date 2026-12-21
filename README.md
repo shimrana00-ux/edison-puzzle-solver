@@ -79,3 +79,5 @@ Shimran Alam
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+**Play:** https://shimrana00-ux.github.io/edison-puzzle-solver/
